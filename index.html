@@ -1,0 +1,727 @@
+
+<!DOCTYPE html>
+<html lang="ar" dir="rtl">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>صانع الامتحانات المتنوعة بالذكاء الاصطناعي</title>
+    <!-- تحميل Tailwind CSS -->
+    <script src="https://cdn.tailwindcss.com"></script>
+    <!-- تعيين خط Inter وتهيئة Tailwind للغة العربية -->
+    <style>
+        @import url('https://fonts.googleapis.com/css2?family=Inter:wght@100..900&display=swap');
+        body {
+            font-family: 'Inter', sans-serif;
+            background-color: #f7f9fb;
+        }
+        /* لتنسيق خيارات MCQ و True/False */
+        .option-label {
+            transition: all 0.15s ease-in-out;
+            transform-origin: right;
+        }
+        /* لتنسيق عنصر السحب والإفلات */
+        .draggable-item {
+            cursor: grab;
+            user-select: none;
+            transition: transform 0.2s ease, box-shadow 0.2s ease;
+        }
+        .drop-zone {
+            display: inline-block;
+            min-width: 100px;
+            min-height: 36px;
+            margin: 0 4px;
+            padding: 2px 4px;
+            border-bottom: 2px dashed #9ca3af; /* border-gray-400 */
+            text-align: center;
+            vertical-align: middle;
+            background-color: #f3f4f6; /* bg-gray-100 */
+            font-weight: 500;
+            line-height: 32px;
+            border-radius: 4px;
+            position: relative;
+        }
+        .drop-zone:empty {
+            color: #6b7280; /* text-gray-500 */
+            font-style: italic;
+        }
+        .drop-zone.drag-over {
+            background-color: #e0f2f1; /* bg-teal-50 */
+            border-bottom: 2px dashed #0d9488; /* border-teal-600 */
+        }
+        .drop-zone > .draggable-item {
+            display: inline-block;
+            margin: 0;
+            padding: 4px 8px;
+            background-color: #10b981; /* bg-emerald-500 */
+            color: white;
+            border-radius: 6px;
+            cursor: default;
+        }
+        /* تصحيح السحب والإفلات */
+        .drop-zone.correct-zone {
+            background-color: #d1fae5; /* green-100 */
+            border-bottom-color: #059669; /* green-600 */
+        }
+        .drop-zone.incorrect-zone {
+            background-color: #fee2e2; /* red-100 */
+            border-bottom-color: #ef4444; /* red-500 */
+        }
+        .dnd-options-container {
+            min-height: 80px;
+        }
+    </style>
+</head>
+<body class="p-4 md:p-8 min-h-screen flex items-center justify-center">
+
+    <div id="app" class="w-full max-w-4xl bg-white shadow-2xl rounded-xl p-6 md:p-10 border border-gray-100">
+        <h1 class="text-4xl font-extrabold text-center mb-6 text-indigo-700">
+            صانع الامتحانات المتنوعة بالذكاء الاصطناعي
+        </h1>
+        <p class="text-center text-gray-600 mb-8">
+            حدد مواصفات الاختبار الذي تريده. يدعم: **الاختيار من متعدد**، **صح أو خطأ**، **أكمل الفراغ**، و **السحب والإفلات**.
+        </p>
+
+        <!-- منطقة الإدخال الجديدة -->
+        <div id="input-section" class="space-y-6">
+            
+            <!-- الوصف والموضوع -->
+            <div>
+                <label for="topicPrompt" class="block text-lg font-medium text-gray-700 mb-2">
+                    الموضوع أو المحتوى المطلوب للاختبار (مثال: نظرية النسبية الخاصة، مبادئ الحاسوب)
+                </label>
+                <textarea id="topicPrompt" rows="3" class="w-full p-4 border-2 border-indigo-200 rounded-lg focus:ring-indigo-500 focus:border-indigo-500 transition duration-150" placeholder="أدخل محتوى الاختبار هنا..."></textarea>
+            </div>
+
+            <!-- المواصفات التفصيلية (الخانات) -->
+            <div class="grid grid-cols-2 md:grid-cols-5 gap-4 bg-indigo-50 p-4 rounded-xl border border-indigo-200">
+                <div class="col-span-2 md:col-span-5 mb-2">
+                    <h3 class="text-lg font-semibold text-indigo-800">توزيع الأسئلة ومستواها:</h3>
+                </div>
+
+                <!-- المستوى -->
+                <div>
+                    <label for="quizLevel" class="block text-sm font-medium text-gray-700 mb-1">المستوى</label>
+                    <select id="quizLevel" class="w-full p-2 border-2 border-gray-200 rounded-lg focus:ring-indigo-500 focus:border-indigo-500">
+                        <option value="ابتدائي">ابتدائي</option>
+                        <option value="متوسط">متوسط</option>
+                        <option value="ثانوي" selected>ثانوي</option>
+                        <option value="جامعي">جامعي</option>
+                        <option value="خبير">خبير</option>
+                    </select>
+                </div>
+
+                <!-- MCQ Count -->
+                <div>
+                    <label for="mcqCount" class="block text-sm font-medium text-gray-700 mb-1">اختيار من متعدد</label>
+                    <input type="number" id="mcqCount" value="4" min="0" max="20" class="w-full p-2 border-2 border-gray-200 rounded-lg focus:ring-indigo-500 focus:border-indigo-500 text-center">
+                </div>
+
+                <!-- T/F Count -->
+                <div>
+                    <label for="tfCount" class="block text-sm font-medium text-gray-700 mb-1">صح أو خطأ</label>
+                    <input type="number" id="tfCount" value="3" min="0" max="20" class="w-full p-2 border-2 border-gray-200 rounded-lg focus:ring-indigo-500 focus:border-indigo-500 text-center">
+                </div>
+
+                <!-- Fill Count -->
+                <div>
+                    <label for="fillCount" class="block text-sm font-medium text-gray-700 mb-1">أكمل الفراغ</label>
+                    <input type="number" id="fillCount" value="3" min="0" max="20" class="w-full p-2 border-2 border-gray-200 rounded-lg focus:ring-indigo-500 focus:border-indigo-500 text-center">
+                </div>
+
+                <!-- Drag & Drop Count -->
+                <div>
+                    <label for="dragDropCount" class="block text-sm font-medium text-gray-700 mb-1">سحب وإفلات (جديد)</label>
+                    <input type="number" id="dragDropCount" value="2" min="0" max="20" class="w-full p-2 border-2 border-gray-200 rounded-lg focus:ring-indigo-500 focus:border-indigo-500 text-center">
+                </div>
+            </div>
+
+            <button id="generateButton" 
+                    class="w-full flex items-center justify-center space-x-2 bg-indigo-600 text-white font-bold py-3 rounded-xl hover:bg-indigo-700 transition duration-300 shadow-lg shadow-indigo-200 focus:outline-none focus:ring-4 focus:ring-indigo-500 focus:ring-opacity-50 disabled:bg-indigo-400">
+                <svg id="buttonIcon" class="w-5 h-5 ml-2 transition-transform duration-300" fill="none" stroke="currentColor" viewBox="0 0 24 24" xmlns="http://www.w3.org/2000/svg"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M11 5H6a2 2 0 00-2 2v11a2 2 0 002 2h11a2 2 0 002-2v-5m-1.414-9.414a2 2 0 112.828 2.828L11.828 15H9v-2.828l8.586-8.586z"></path></svg>
+                <span>إنشاء الاختبار الآن (المجموع: 12 سؤالاً)</span>
+            </button>
+        </div>
+
+        <!-- منطقة الرسائل والتحميل -->
+        <div id="messageArea" class="mt-6">
+            <!-- رسالة التحميل -->
+            <div id="loading" class="hidden flex items-center justify-center p-4 bg-yellow-100 border border-yellow-300 rounded-lg text-yellow-800">
+                <svg class="animate-spin -ml-1 mr-3 h-5 w-5 text-yellow-600" xmlns="http://www.w3.org/2000/svg" fill="none" viewBox="0 0 24 24">
+                    <circle class="opacity-25" cx="12" cy="12" r="10" stroke="currentColor" stroke-width="4"></circle>
+                    <path class="opacity-75" fill="currentColor" d="M4 12a8 8 0 018-8V0C5.373 0 0 5.373 0 12h4zm2 5.291A7.962 7.962 0 014 12H0c0 3.042 1.135 5.824 3 7.938l3-2.647z"></path>
+                </svg>
+                <span class="font-semibold">جاري إنشاء الأسئلة المتنوعة بواسطة الذكاء الاصطناعي... يرجى الانتظار.</span>
+            </div>
+            <!-- رسالة الخطأ -->
+            <div id="error" class="hidden p-4 bg-red-100 border border-red-300 rounded-lg text-red-800 font-medium"></div>
+        </div>
+
+        <!-- منطقة عرض الاختبار -->
+        <div id="quiz-container" class="mt-8 hidden">
+            <!-- عرض سياق الاختبار -->
+            <div id="generatedPromptDisplay" class="mb-6 p-4 bg-blue-50 border-r-4 border-blue-500 text-blue-800 rounded-lg">
+                <p class="font-semibold text-sm">الاختبار مُنشأ بناءً على الوصف:</p>
+                <p id="promptText" class="text-base italic mt-1"></p>
+            </div>
+            
+            <h2 class="text-3xl font-bold mb-6 text-indigo-700 border-b pb-2">الاختبار جاهز</h2>
+            <form id="quizForm" class="space-y-8"></form>
+            
+            <div class="mt-8">
+                <button id="submitQuizButton" 
+                        class="w-full bg-green-600 text-white font-bold py-3 rounded-xl hover:bg-green-700 transition duration-300 shadow-lg shadow-green-200 focus:outline-none focus:ring-4 focus:ring-green-500 focus:ring-opacity-50">
+                    تقديم الاختبار ورؤية النتيجة
+                </button>
+            </div>
+        </div>
+
+        <!-- منطقة النتائج -->
+        <div id="results-container" class="mt-8 hidden p-6 bg-indigo-50 rounded-xl border border-indigo-200">
+            <h2 class="text-3xl font-bold text-center mb-4 text-indigo-700">النتيجة النهائية</h2>
+            <p id="scoreText" class="text-2xl font-extrabold text-center text-indigo-900"></p>
+            <div id="feedback" class="mt-6 space-y-4"></div>
+            <button id="resetButton" class="w-full mt-6 bg-indigo-600 text-white font-bold py-3 rounded-xl hover:bg-indigo-700 transition duration-300">
+                إنشاء اختبار جديد
+            </button>
+        </div>
+    </div>
+
+    <script>
+        const topicPromptEl = document.getElementById('topicPrompt');
+        const quizLevelEl = document.getElementById('quizLevel');
+        const mcqCountEl = document.getElementById('mcqCount');
+        const tfCountEl = document.getElementById('tfCount');
+        const fillCountEl = document.getElementById('fillCount');
+        const dragDropCountEl = document.getElementById('dragDropCount');
+        const generateButton = document.getElementById('generateButton');
+        const loadingEl = document.getElementById('loading');
+        const errorEl = document.getElementById('error');
+        const quizContainer = document.getElementById('quiz-container');
+        const quizForm = document.getElementById('quizForm');
+        const submitQuizButton = document.getElementById('submitQuizButton');
+        const resultsContainer = document.getElementById('results-container');
+        const scoreTextEl = document.getElementById('scoreText');
+        const feedbackEl = document.getElementById('feedback');
+        const resetButton = document.getElementById('resetButton');
+        const buttonIcon = document.getElementById('buttonIcon');
+        const promptTextEl = document.getElementById('promptText'); // عنصر عرض الوصف
+        const generateButtonSpan = generateButton.querySelector('span');
+
+        let generatedQuiz = [];
+
+        // --- إعدادات وثوابت Gemini API ---
+        const MODEL_NAME = "gemini-2.5-flash-preview-09-2025";
+        const API_URL = `https://generativelanguage.googleapis.com/v1beta/models/${MODEL_NAME}:generateContent`;
+        const apiKey = ""; // سيتم توفير مفتاح API تلقائيًا في بيئة التنفيذ
+
+        // تعريف المخطط (Schema) المتوقع لرد JSON ليدعم جميع أنواع الأسئلة
+        const quizSchema = {
+            type: "ARRAY",
+            items: {
+                type: "OBJECT",
+                properties: {
+                    "id": { "type": "INTEGER" },
+                    "type": { "type": "STRING", "description": "Type of question: 'mcq', 'true_false', 'fill_in_the_blank', or 'drag_drop'." },
+                    "question": { "type": "STRING", "description": "The question text. For 'fill_in_the_blank' or 'drag_drop', use '______' or placeholders like '[BLANK_1]' respectively." },
+                    "options": {
+                        "type": "ARRAY",
+                        "items": { "type": "STRING" },
+                        "description": "Required for 'mcq' and 'drag_drop'. For 'true_false', it should be ['صحيح', 'خطأ']. Omit for 'fill_in_the_blank'."
+                    },
+                    "correct_answer": { 
+                        "type": ["STRING", "ARRAY"], 
+                        "description": "The exact correct answer (string for mcq/tf/fill). For 'drag_drop', this must be an ordered array of the correct words/phrases that fill the blanks." 
+                    }
+                },
+                required: ["id", "type", "question", "correct_answer"]
+            }
+        };
+
+        const systemPrompt = "You are a helpful and expert quiz generator. Your task is to create a set of questions (mixing multiple choice, true/false, fill-in-the-blank, and drag-and-drop types) based on the user's request. You must strictly respond with a JSON array that adheres to the provided schema. The language of the questions and content must be Arabic. Rules per type: 1) 'mcq': 'correct_answer' matches one of 'options'. 2) 'true_false': 'options' is ['صحيح', 'خطأ'], 'correct_answer' is 'صحيح' or 'خطأ'. 3) 'fill_in_the_blank': Omit 'options', use '______' in 'question', 'correct_answer' is a string. 4) 'drag_drop': 'options' is an array of draggable items (including distractors), 'question' contains placeholders like '[BLANK_1]', and 'correct_answer' is an array of the words/phrases that fill the blanks in sequential order. Do not include any text outside of the JSON object.";
+
+        // --- وظيفة مساعدة لتحديث نص زر الإنشاء ---
+        function updateGenerateButtonText() {
+            const mcq = parseInt(mcqCountEl.value) || 0;
+            const tf = parseInt(tfCountEl.value) || 0;
+            const fill = parseInt(fillCountEl.value) || 0;
+            const dnd = parseInt(dragDropCountEl.value) || 0;
+            const total = mcq + tf + fill + dnd;
+            generateButtonSpan.textContent = `إنشاء الاختبار الآن (المجموع: ${total} سؤالاً)`;
+        }
+
+        // --- وظيفة الاتصال بـ Gemini مع التراجع الأسي (Exponential Backoff) ---
+        async function fetchWithBackoff(url, options, maxRetries = 5) {
+            for (let i = 0; i < maxRetries; i++) {
+                try {
+                    const response = await fetch(url, options);
+                    if (!response.ok) {
+                        if (response.status === 429 && i < maxRetries - 1) {
+                            const delay = Math.pow(2, i) * 1000 + Math.random() * 1000;
+                            await new Promise(resolve => setTimeout(resolve, delay));
+                            continue; // Retry
+                        }
+                        throw new Error(`HTTP error! Status: ${response.status}`);
+                    }
+                    return response.json();
+                } catch (error) {
+                    if (i === maxRetries - 1) {
+                        throw error;
+                    }
+                    const delay = Math.pow(2, i) * 1000 + Math.random() * 1000;
+                    await new Promise(resolve => setTimeout(resolve, delay));
+                }
+            }
+        }
+
+        // --- وظيفة إنشاء الاختبار ---
+        async function generateQuiz() {
+            const topic = topicPromptEl.value.trim();
+            const level = quizLevelEl.value;
+            const mcqCount = parseInt(mcqCountEl.value) || 0;
+            const tfCount = parseInt(tfCountEl.value) || 0;
+            const fillCount = parseInt(fillCountEl.value) || 0;
+            const dragDropCount = parseInt(dragDropCountEl.value) || 0;
+            const totalQuestions = mcqCount + tfCount + fillCount + dragDropCount;
+
+            if (!topic) {
+                displayError("الرجاء إدخال موضوع أو محتوى للاختبار.");
+                return;
+            }
+            if (totalQuestions === 0) {
+                displayError("يجب تحديد عدد أسئلة واحد على الأقل.");
+                return;
+            }
+
+            // بناء الوصف الشامل لـ Gemini
+            const fullPrompt = `Based on the topic: "${topic}", create an exam for a ${level} level. The exam must contain the following distribution: ${mcqCount} Multiple Choice, ${tfCount} True/False, ${fillCount} Fill-in-the-Blank, and ${dragDropCount} Drag and Drop questions. Ensure the total number of questions is ${totalQuestions}. The language of the output must be Arabic.`;
+
+            // إخفاء الأخطاء والنتائج وعرض مؤشر التحميل
+            errorEl.classList.add('hidden');
+            quizContainer.classList.add('hidden');
+            resultsContainer.classList.add('hidden');
+            loadingEl.classList.remove('hidden');
+            generateButton.disabled = true;
+            buttonIcon.classList.add('hidden');
+            generateButton.querySelector('span').textContent = 'جاري الإنشاء...';
+
+            try {
+                const payload = {
+                    contents: [{ parts: [{ text: fullPrompt }] }],
+                    systemInstruction: { parts: [{ text: systemPrompt }] },
+                    generationConfig: {
+                        responseMimeType: "application/json",
+                        responseSchema: quizSchema
+                    }
+                };
+
+                const response = await fetchWithBackoff(API_URL + `?key=${apiKey}`, {
+                    method: 'POST',
+                    headers: { 'Content-Type': 'application/json' },
+                    body: JSON.stringify(payload)
+                });
+
+                const jsonText = response.candidates?.[0]?.content?.parts?.[0]?.text;
+                if (!jsonText) {
+                    throw new Error("لم يتمكن الذكاء الاصطناعي من إنشاء الأسئلة. حاول بوصف مختلف.");
+                }
+
+                // تحليل الـ JSON
+                generatedQuiz = JSON.parse(jsonText);
+
+                if (!Array.isArray(generatedQuiz) || generatedQuiz.length === 0) {
+                    throw new Error("صيغة الاختبار غير صحيحة أو فارغة. الرجاء تعديل الوصف.");
+                }
+
+                // إضافة رقم ID لكل سؤال إذا لم يكن موجودًا (لمزيد من الصلابة)
+                generatedQuiz = generatedQuiz.map((q, i) => ({ ...q, id: i }));
+
+                renderQuiz(generatedQuiz, fullPrompt); 
+                document.getElementById('input-section').classList.add('hidden'); // إخفاء الإدخال هنا بعد نجاح الإنشاء
+
+            } catch (err) {
+                console.error("Gemini API Error:", err);
+                displayError(`حدث خطأ أثناء إنشاء الاختبار: ${err.message || "فشل الاتصال بالخادم."}`);
+            } finally {
+                loadingEl.classList.add('hidden');
+                generateButton.disabled = false;
+                buttonIcon.classList.remove('hidden');
+                updateGenerateButtonText();
+            }
+        }
+
+        // --- وظيفة عرض الخطأ ---
+        function displayError(message) {
+            errorEl.textContent = message;
+            errorEl.classList.remove('hidden');
+            quizContainer.classList.add('hidden');
+            resultsContainer.classList.add('hidden');
+        }
+
+        // --- منطق السحب والإفلات (Drag and Drop) ---
+
+        let draggedItem = null;
+
+        function handleDragStart(e) {
+            draggedItem = e.target;
+            e.dataTransfer.setData('text/plain', e.target.textContent.trim());
+            setTimeout(() => {
+                e.target.classList.add('opacity-50');
+            }, 0);
+        }
+
+        function handleDragEnd(e) {
+            e.target.classList.remove('opacity-50');
+            draggedItem = null;
+        }
+
+        function handleDragOver(e) {
+            e.preventDefault(); 
+            const dropZone = e.currentTarget;
+            if (dropZone.classList.contains('drop-zone') && dropZone.children.length === 0) {
+                dropZone.classList.add('drag-over');
+            }
+        }
+
+        function handleDragLeave(e) {
+            e.currentTarget.classList.remove('drag-over');
+        }
+
+        function handleDrop(e) {
+            e.preventDefault();
+            const dropZone = e.currentTarget;
+            dropZone.classList.remove('drag-over');
+
+            if (dropZone.classList.contains('drop-zone') && dropZone.children.length === 0 && draggedItem) {
+                // نقل العنصر إلى منطقة الإفلات
+                const originalContainer = draggedItem.parentNode;
+                dropZone.appendChild(draggedItem);
+                
+                // إضافة منطقة إفلات فارغة بدلاً من العنصر في مكانه الأصلي (إذا كان منقولاً من Drop Zone)
+                if (originalContainer.classList.contains('drop-zone')) {
+                    originalContainer.innerHTML = '';
+                }
+            } else if (dropZone.classList.contains('dnd-options-container') && draggedItem) {
+                // إعادة العنصر إلى حاوية الخيارات
+                dropZone.appendChild(draggedItem);
+                draggedItem.classList.remove('bg-teal-500'); // قد تكون مضافة للتصحيح
+            }
+        }
+
+        // --- وظيفة عرض الاختبار في الواجهة ---
+        function renderQuiz(quizData, prompt) {
+            quizForm.innerHTML = '';
+            promptTextEl.textContent = prompt; // عرض وصف الاختبار
+
+            quizData.forEach((item, index) => {
+                const qDiv = document.createElement('div');
+                qDiv.className = 'p-5 bg-white shadow-lg rounded-xl transition duration-300 hover:shadow-xl border-2 border-gray-100'; 
+                
+                // Question Title
+                const qTitle = document.createElement('h3');
+                qTitle.className = 'text-xl font-semibold mb-4 text-gray-800';
+                qTitle.textContent = `${index + 1}. ${item.question}`;
+                qDiv.appendChild(qTitle);
+
+                // Options/Input Area based on type
+                const inputArea = document.createElement('div');
+                inputArea.className = 'space-y-3 pt-2';
+
+                switch (item.type) {
+                    case 'mcq':
+                    case 'true_false':
+                        // ... (منطق MCQ و T/F - لم يتغير)
+                        const options = item.options && item.options.length > 0 ? item.options : (item.type === 'true_false' ? ['صحيح', 'خطأ'] : []);
+                        
+                        options.forEach((option, oIndex) => {
+                            const optionId = `q${index}-o${oIndex}`;
+                            
+                            const label = document.createElement('label');
+                            label.htmlFor = optionId;
+                            label.className = 'option-label flex items-center p-3 border-2 border-gray-200 rounded-xl cursor-pointer hover:bg-indigo-50 transition duration-150 text-gray-700 select-none';
+                            
+                            const radio = document.createElement('input');
+                            radio.type = 'radio';
+                            radio.id = optionId;
+                            radio.name = `question-${index}`;
+                            radio.value = option;
+                            radio.className = 'ml-3 w-5 h-5 text-indigo-600 border-gray-300 focus:ring-indigo-500 hidden'; 
+
+                            // Toggling selection style
+                            label.addEventListener('click', () => {
+                                const allLabels = qDiv.querySelectorAll('.option-label');
+                                allLabels.forEach(l => l.classList.remove('bg-indigo-100', 'border-indigo-500', 'shadow-md'));
+                                label.classList.add('bg-indigo-100', 'border-indigo-500', 'shadow-md');
+                            });
+
+                            const span = document.createElement('span');
+                            span.textContent = option;
+                            span.className = 'font-medium';
+                            
+                            label.appendChild(radio);
+                            label.appendChild(span);
+                            inputArea.appendChild(label);
+                        });
+                        break;
+                    
+                    case 'fill_in_the_blank':
+                        // ... (منطق أكمل الفراغ - لم يتغير)
+                        const input = document.createElement('input');
+                        input.type = 'text';
+                        input.name = `question-${index}`;
+                        input.placeholder = 'أدخل الإجابة هنا...';
+                        input.className = 'w-full p-3 border-2 border-gray-300 rounded-lg focus:ring-indigo-500 focus:border-indigo-500 transition duration-150 text-gray-700';
+                        inputArea.appendChild(input);
+                        break;
+
+                    case 'drag_drop':
+                        // --- منطق السحب والإفلات ---
+                        qDiv.classList.add('dnd-question'); // وضع علامة على السؤال
+                        
+                        const questionWithDrops = item.question.replace(/\[BLANK_\d+\]/g, (match) => {
+                            return `<span class="drop-zone" data-dnd-id="${match}"></span>`;
+                        });
+
+                        const dropTextContainer = document.createElement('div');
+                        dropTextContainer.className = 'text-lg mb-4 p-3 border-b border-indigo-200';
+                        dropTextContainer.innerHTML = questionWithDrops;
+
+                        const optionsContainer = document.createElement('div');
+                        optionsContainer.className = 'dnd-options-container flex flex-wrap gap-2 p-4 bg-gray-100 rounded-lg border border-gray-300';
+                        optionsContainer.addEventListener('dragover', handleDragOver);
+                        optionsContainer.addEventListener('drop', handleDrop);
+                        
+                        // إنشاء الخيارات القابلة للسحب
+                        item.options.sort(() => Math.random() - 0.5); // خلط الخيارات
+                        item.options.forEach((optionText, oIndex) => {
+                            const draggable = document.createElement('div');
+                            draggable.textContent = optionText;
+                            draggable.className = 'draggable-item bg-indigo-500 text-white px-3 py-2 rounded-full font-medium shadow-md hover:shadow-lg';
+                            draggable.setAttribute('draggable', true);
+                            draggable.setAttribute('data-value', optionText);
+                            draggable.setAttribute('data-dnd-question-index', index);
+
+                            draggable.addEventListener('dragstart', handleDragStart);
+                            draggable.addEventListener('dragend', handleDragEnd);
+                            optionsContainer.appendChild(draggable);
+                        });
+
+                        inputArea.appendChild(dropTextContainer);
+                        inputArea.appendChild(optionsContainer);
+                        
+                        // إضافة مستمعي الأحداث لمناطق الإفلات
+                        qDiv.querySelectorAll('.drop-zone').forEach(zone => {
+                            zone.addEventListener('dragover', handleDragOver);
+                            zone.addEventListener('dragleave', handleDragLeave);
+                            zone.addEventListener('drop', handleDrop);
+                        });
+
+                        break;
+
+                    default:
+                        inputArea.innerHTML = `<p class="text-red-500">نوع سؤال غير مدعوم: ${item.type}</p>`;
+                }
+
+                qDiv.appendChild(inputArea);
+                quizForm.appendChild(qDiv);
+            });
+
+            // إظهار قسم الاختبار
+            quizContainer.classList.remove('hidden');
+        }
+
+        // --- وظيفة تقديم الاختبار وحساب النتيجة ---
+        function submitQuiz() {
+            let score = 0;
+            feedbackEl.innerHTML = '';
+            
+            generatedQuiz.forEach((item, index) => {
+                const questionName = `question-${index}`;
+                const qDiv = quizForm.children[index];
+                
+                // إزالة تنسيقات التصحيح السابقة
+                qDiv.classList.remove('border-green-400', 'border-red-400', 'border-4');
+                
+                const questionFeedback = document.createElement('div');
+                questionFeedback.className = 'p-3 rounded-lg border';
+                questionFeedback.innerHTML = `<p class="font-bold mb-2">${index + 1}. ${item.question}</p>`;
+
+                let isCorrect = false;
+                let userAnswer = "لا توجد إجابة";
+
+                // --- منطق التصحيح حسب نوع السؤال ---
+                switch (item.type) {
+                    case 'mcq':
+                    case 'true_false':
+                        // منطق MCQ/T/F
+                        const selectedOption = qDiv.querySelector(`input[name="${questionName}"]:checked`);
+                        const allLabels = qDiv.querySelector('.space-y-3').querySelectorAll('.option-label');
+                        
+                        // تنظيف نمط التحديد الأزرق وإزالة علامات التصحيح السابقة
+                        allLabels.forEach(label => {
+                            label.classList.remove('bg-indigo-100', 'border-indigo-500', 'shadow-md', 'bg-green-200', 'bg-red-200', 'border-green-500', 'border-red-500', 'font-extrabold', 'shadow-lg');
+                            label.querySelector('.feedback-icon')?.remove(); 
+                        });
+
+                        if (selectedOption) {
+                            userAnswer = selectedOption.value;
+                            isCorrect = (userAnswer === item.correct_answer);
+
+                            // وضع علامات التصحيح على الخيارات
+                            allLabels.forEach(label => {
+                                const radio = label.querySelector('input');
+                                const isOptionCorrect = radio.value === item.correct_answer;
+                                const isOptionSelected = radio.value === userAnswer;
+                                
+                                const feedbackSpan = document.createElement('span');
+                                feedbackSpan.className = 'mr-2 font-bold feedback-icon';
+
+                                if (isOptionCorrect) {
+                                    label.classList.add('bg-green-200', 'border-green-500', 'font-extrabold', 'shadow-lg');
+                                    feedbackSpan.textContent = '✔️ (صحيحة)';
+                                    feedbackSpan.classList.add('text-green-700');
+                                    label.appendChild(feedbackSpan);
+                                } else if (isOptionSelected && !isOptionCorrect) {
+                                    label.classList.add('bg-red-200', 'border-red-500', 'shadow-lg');
+                                    feedbackSpan.textContent = '❌ (إجابتك)';
+                                    feedbackSpan.classList.add('text-red-700');
+                                    label.appendChild(feedbackSpan);
+                                }
+                            });
+                        }
+                        break;
+
+                    case 'fill_in_the_blank':
+                        // منطق أكمل الفراغ
+                        const textInput = qDiv.querySelector(`input[name="${questionName}"]`);
+                        if (textInput && textInput.value.trim().length > 0) {
+                            userAnswer = textInput.value.trim();
+                            // التصحيح: مقارنة نصية غير حساسة لحالة الأحرف
+                            const normalizedUserAnswer = userAnswer.toLowerCase();
+                            const normalizedCorrectAnswer = item.correct_answer.toLowerCase();
+                            isCorrect = (normalizedUserAnswer === normalizedCorrectAnswer);
+
+                            textInput.classList.remove('border-green-500', 'border-red-500', 'shadow-md');
+                            if (isCorrect) {
+                                textInput.classList.add('border-green-500', 'shadow-md');
+                            } else {
+                                textInput.classList.add('border-red-500', 'shadow-md');
+                            }
+                        }
+                        break;
+                    
+                    case 'drag_drop':
+                        // منطق السحب والإفلات
+                        const dropZones = qDiv.querySelectorAll('.drop-zone');
+                        const droppedAnswers = [];
+                        let allBlanksFilled = true;
+                        
+                        dropZones.forEach(zone => {
+                            zone.classList.remove('correct-zone', 'incorrect-zone');
+
+                            const droppedItem = zone.querySelector('.draggable-item');
+                            if (droppedItem) {
+                                droppedAnswers.push(droppedItem.getAttribute('data-value'));
+                            } else {
+                                droppedAnswers.push(null);
+                                allBlanksFilled = false;
+                            }
+                        });
+
+                        // التأكد من أن الإجابة الصحيحة هي مصفوفة (لمزيد من الصلابة)
+                        const correctSequence = Array.isArray(item.correct_answer) ? item.correct_answer : [item.correct_answer];
+                        
+                        // المقارنة
+                        if (allBlanksFilled && droppedAnswers.length === correctSequence.length) {
+                            isCorrect = droppedAnswers.every((answer, idx) => answer === correctSequence[idx]);
+                            userAnswer = droppedAnswers.join('، '); // لعرضها في رسالة التقييم
+                        } else if (!allBlanksFilled) {
+                             userAnswer = "لم يتم ملء جميع الفراغات.";
+                        }
+                        
+                        // عرض التصحيح على الواجهة
+                        dropZones.forEach((zone, idx) => {
+                            const droppedItem = zone.querySelector('.draggable-item');
+                            if (droppedItem) {
+                                droppedItem.classList.remove('bg-indigo-500', 'bg-green-600', 'bg-red-600');
+                            }
+                            
+                            if (idx < correctSequence.length) {
+                                const isZoneCorrect = droppedAnswers[idx] === correctSequence[idx];
+                                if (isZoneCorrect) {
+                                    zone.classList.add('correct-zone');
+                                    if (droppedItem) droppedItem.classList.add('bg-green-600');
+                                } else {
+                                    zone.classList.add('incorrect-zone');
+                                    if (droppedItem) droppedItem.classList.add('bg-red-600');
+                                }
+                            }
+                        });
+
+                        break;
+                }
+                
+                // --- عرض النتيجة والتقييم المشترك ---
+                if (isCorrect) {
+                    score++;
+                    qDiv.classList.add('border-4', 'border-green-400', 'shadow-2xl'); 
+                    questionFeedback.classList.add('bg-green-100', 'border-green-400', 'text-green-800');
+                    questionFeedback.innerHTML += `<p>✅ إجابتك صحيحة!</p>`;
+                } else {
+                    qDiv.classList.add('border-4', 'border-red-400', 'shadow-2xl');
+                    questionFeedback.classList.add('bg-red-100', 'border-red-400', 'text-red-800');
+                    
+                    let message;
+                    if (userAnswer === "لا توجد إجابة" || userAnswer === "لم يتم ملء جميع الفراغات.") {
+                        message = `⚠️ ${userAnswer}`;
+                    } else {
+                        message = `❌ إجابتك غير صحيحة. إجابتك: (${userAnswer})`;
+                    }
+                    
+                    const correctAnswerDisplay = Array.isArray(item.correct_answer) ? item.correct_answer.join('، ') : item.correct_answer;
+
+                    questionFeedback.innerHTML += `<p>${message} <span class="font-bold text-green-700">الإجابة الصحيحة:</span> ${correctAnswerDisplay}</p>`;
+                }
+                
+                feedbackEl.appendChild(questionFeedback);
+            });
+
+            const totalQuestions = generatedQuiz.length;
+            scoreTextEl.textContent = `لقد حصلت على ${score} من أصل ${totalQuestions} أسئلة (${((score / totalQuestions) * 100).toFixed(1)}%)`;
+
+            // إظهار النتائج وإخفاء الاختبار
+            quizContainer.classList.add('hidden');
+            resultsContainer.classList.remove('hidden');
+        }
+
+        // --- وظيفة إعادة الضبط لبدء اختبار جديد ---
+        function resetApp() {
+            topicPromptEl.value = '';
+            generatedQuiz = [];
+            document.getElementById('input-section').classList.remove('hidden');
+            quizContainer.classList.add('hidden');
+            resultsContainer.classList.add('hidden');
+            errorEl.classList.add('hidden');
+            quizForm.innerHTML = ''; // تنظيف النموذج
+            updateGenerateButtonText(); // تحديث نص الزر عند إعادة الضبط
+        }
+
+        // --- ربط الأحداث ---
+        generateButton.addEventListener('click', generateQuiz);
+        submitQuizButton.addEventListener('click', (e) => {
+            e.preventDefault();
+            submitQuiz();
+        });
+        resetButton.addEventListener('click', resetApp);
+        
+        // ربط أحداث تغيير العدد لتحديث نص الزر
+        mcqCountEl.addEventListener('input', updateGenerateButtonText);
+        tfCountEl.addEventListener('input', updateGenerateButtonText);
+        fillCountEl.addEventListener('input', updateGenerateButtonText);
+        dragDropCountEl.addEventListener('input', updateGenerateButtonText);
+
+        // إعادة الضبط عند تحميل الصفحة لأول مرة
+        window.onload = resetApp;
+            
+    </script>
+</body>
+</html>
